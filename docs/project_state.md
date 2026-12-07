@@ -136,7 +136,7 @@ Below this line nothing is scheduled; each row carries a felt-need check.
 - **RA3 push-to-deploy** (GitHub Actions → SSH deploy script to Hetzner). The test half (D4) exists since 2026-10-09 as `ci.yml` (E15); what's left is the deploy job, script and key.
 - **R3.5 Notification channel** — deferred; see R6.4.
 - **Native mobile client (R5.1)** — verdict parked after the PWA; offline write-queue deferred (RA2_2_PWA_PLAN (retired) §6).
-- **Scraper coverage**: Sport Experts and Sporting Life are both marked unscrapable (Imperva and Cloudflare; evasion/paid unblocking declined on principle). Boutique Courir (#16) now has a bespoke WooCommerce scraper (R7.4). Still in the onboarding queue, unprobed: SportChek (#14, FGL), ssense (#15).
+- **Scraper coverage**: Sport Experts and Sporting Life are both marked unscrapable. R15 probe (2026-12-07, from Hetzner): Sport Experts is Cloudflare now and passes `curl_cffi` L1, so a PDP-based scraper is pending (R15.1); Sporting Life's robots.txt is behind a JS challenge and stays dark. Boutique Courir (#16) now has a bespoke WooCommerce scraper (R7.4). R15 verdicts for the onboarding queue: SportChek (#14) unscrapable (client-rendered PDP; the production `mark_retailer_unscrapable` is a runner step); ssense (#15) passes L1, build pending (R15.1).
 - Explored & deferred: remote MCP transport for ChatGPT; Email MCP.
 
 ---
@@ -148,7 +148,7 @@ No open *defect* list exists — bugs get fixed in-session and logged in `docs/c
 1. **MCP `trigger_scrape` full-catalog reliably times out client-side** (20–30 min job vs client timeouts). Workaround: per-shoe scrapes or the web UI. Documented, not fixed.
 2. ~~**`ShoeRun` proxy hazards**~~ retired 2026-10-10 (B5 superseded): the property proxies are deleted. Readers use `shoe_run.activity`; eager-load `ShoeRun.activity` at run-list seams, and filter on `Activity` columns.
 3. **Le Coureur titles sometimes remain French** despite the `/en` locale — cosmetic, known.
-4. **Two retailers permanently dark** (Sporting Life: Cloudflare; Sport Experts: Imperva, R7.3 2026-10-09) — the deal feed excludes them; both are marked unscrapable, so the watchdog and onboarding queue stay quiet.
+4. **Retailers dark** (Sporting Life: Cloudflare, robots.txt itself behind a JS challenge; Sport Experts: marked unscrapable R7.3 2026-10-09, now known to be Cloudflare and passable at L1, so it returns when its R15.1 scraper ships; SportChek: client-rendered PDP, R15 2026-12-07) — the deal feed excludes them; they are marked unscrapable (SportChek's mark is a pending runner step), so the watchdog and onboarding queue stay quiet.
 5. ~~Checkpoint "already prompted" state is per-browser~~ — fixed by C10 (R2.6): state lives server-side in `checkpoint_prompts`.
 
 ---
@@ -186,8 +186,8 @@ Nothing blocks day-to-day development. External blockers, all worked around or a
 | Blocker | Impact | Status |
 |---|---|---|
 | COROS refuses individual Open-API keys | Legacy Open-API sync (deleted 2026-10-08) | **Resolved by a different door (R5.7 / C11)** — the self-service COROS MCP + OAuth path needs no approval; the backend polls it |
-| Sporting Life Cloudflare challenge | No prices from that retailer | **Accepted** — paid bypass declined on principle |
-| Sport Experts Imperva (Incapsula) challenge | No prices from that retailer | **Accepted** (R7.3, 2026-10-09) — headless Chromium gets 403 from Hetzner; evasion declined on principle; marked unscrapable in production |
+| Sporting Life Cloudflare challenge | No prices from that retailer | **Accepted** — R15 (2026-12-07): robots.txt itself sits behind a JS challenge; L0/L1 get 403; L2 untried; paid bypass declined on principle |
+| Sport Experts bot wall (Imperva per R7.3, Cloudflare per R15) | No prices from that retailer | **Being lifted** — R15 (2026-12-07): `curl_cffi` L1 passes from Hetzner and the PDP has a JSON-LD price; build pending (R15.1); stays marked unscrapable until then |
 | ~~COROS MCP OAuth is desktop-managed~~ | ~~Needs Claude Desktop as mediator~~ | **Superseded 2026-10-07 (C11)** — COROS now supports app backends as MCP clients; the backend holds its own OAuth connection. Claude is no longer the integration pipe. |
 
 ---

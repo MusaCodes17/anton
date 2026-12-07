@@ -364,8 +364,10 @@ Known operational constraints recorded in project docs: full scrapes take 20–3
 | En Route Run | Shopify (headless Astro) | ✅ | inline variant hydration JSON |
 | Boutique Courir | WooCommerce (WordPress) | ✅ | bespoke (R7.4, 2026-10-09): Store API closed to anonymous callers, so search HTML + product JSON-LD; French prices; no sizes listed online |
 | Champs Sports Canada | Foot Locker SSR storefront (Express), not Shopify/Algolia | ❌ blocked | marked unscrapable (2026-11-01); bespoke `champs_sports.py` (2026-10-15): server-rendered search tiles + PDP `productLdJson`; men's only (women's excluded); page 1 only (`currentPage` is robots-disallowed); Queue-it script present but no queue seen at probe; from Hetzner (Finland) the site geo-redirects to `footlocker.eu/gdpr`, so production gets no products; works from Canada (2026-11-01) |
-| Sport Experts | FGL (Orckestra Composer), Imperva-protected | ❌ blocked | marked unscrapable (R7.3, 2026-10-09): headless Chromium gets 403 from Hetzner; real domain is `sportsexperts.ca`; search pages robots-disallowed |
-| Sporting Life | Cloudflare-protected | ❌ blocked | paid unblocking declined on principle (D3) |
+| Sport Experts | FGL (Orckestra Composer), Cloudflare-protected (was recorded as Imperva in R7.3) | ❌ blocked | marked unscrapable (R7.3, 2026-10-09) until R15.1 ships; real domain is `sportsexperts.ca`. R15 probe (2026-12-07): `requests` gets 403 from Hetzner, `curl_cffi` L1-chrome passes and the PDP carries JSON-LD price. robots.txt now allows all for `*`; search is unreliable. Build pending (R15.1), PDP-based |
+| Sporting Life | Cloudflare-protected | ❌ blocked | R15 (2026-12-07): even `/robots.txt` sits behind a Cloudflare managed JS challenge, so L0 and L1 get 403 and the probe won't fetch without robots.txt. D3a allows trying; L2 (JS challenge pass) untried. Stays dark |
+| SportChek | FGL, Akamai-protected | ❌ blocked | R15 (2026-12-07): L1 passes Akamai, but the PDP is a client-rendered shell with no price until JS runs; real browser (L3) untested. Unscrapable; production mark is a runner step |
+| ssense | Cloudflare-protected | 🔶 pending | R15 (2026-12-07): `requests` gets 403, `curl_cffi` L1-chrome passes; PDP and search carry JSON-LD price. Build pending (R15.1) |
 
 _Removed: RunAsYouAre (custom front-end), Adidas & Nike (bot-protected)._
 

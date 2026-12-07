@@ -6,7 +6,7 @@ Probes bot-protected retailers up a fetch ladder and emits JSON:
   L1       curl_cffi impersonating chrome, then safari
   L2       external JS-challenge command (--l2-cmd), stdout = page HTML
   L3       Scrapling StealthyFetcher (real browser)
-Plan: docs/R15_BOT_PROTECTED_SPIKE.md. Run notes: README_bot_protected_probe.md.
+Plan and results: changelog R15 entry (2026-12-07) and roadmap §R15. Run notes: README_bot_protected_probe.md.
 
 One pass only. Imports nothing from backend/app. Third-party packages are
 imported lazily inside the rung functions, so --self-test and --dry-run run
@@ -633,9 +633,9 @@ def self_test() -> None:
 
     # robots.txt
     rp = _robots_parser("User-agent: *\nDisallow: /en-CA/search\n")
-    _check(rp.can_fetch("*", "https://www.sportexperts.ca/en-CA/search?text=pegasus") is False,
+    _check(rp.can_fetch("*", "https://www.sportsexperts.ca/en-CA/search?text=pegasus") is False,
            "robots disallows search")
-    _check(rp.can_fetch("*", "https://www.sportexperts.ca/en-CA/p/pegasus-41/123.html") is True,
+    _check(rp.can_fetch("*", "https://www.sportsexperts.ca/en-CA/p/pegasus-41/123.html") is True,
            "robots allows PDP")
 
     # Success rules per URL kind

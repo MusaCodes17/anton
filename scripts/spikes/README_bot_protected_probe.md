@@ -1,6 +1,6 @@
 # bot_protected_probe.py (R15 spike, throwaway)
 
-Plan and decision rules: `docs/R15_BOT_PROTECTED_SPIKE.md` (sections "Spike" and "Exit and decision rules").
+Plan, results and decision rules: changelog R15 entry (2026-12-07) and roadmap §R15.
 
 This is a throwaway probe. It must not touch the backend venv or the FastAPI/Starlette/mcp pins. It imports nothing from `backend/`. Keep its packages in a separate venv or container.
 
