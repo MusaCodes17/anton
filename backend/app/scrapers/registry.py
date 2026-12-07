@@ -25,6 +25,8 @@ from app.scrapers.enroute_run import EnRouteRunScraper
 from app.scrapers.sail import SailScraper
 from app.scrapers.boutique_courir import BoutiqueCourirScraper
 from app.scrapers.champs_sports import ChampsSportsScraper
+from app.scrapers.ssense import SsenseScraper
+from app.scrapers.sport_experts import SportExpertsScraper
 from app.scrapers.shopify_scraper import ShopifyScraper
 from app.scrapers.algolia_scraper import AlgoliaScraper
 
@@ -44,6 +46,8 @@ BESPOKE_SCRAPERS: dict[str, type[BaseScraper]] = {
     'SAIL': SailScraper,
     'Boutique Courir': BoutiqueCourirScraper,
     'Champs Sports Canada': ChampsSportsScraper,
+    'SSENSE': SsenseScraper,
+    'Sport Experts': SportExpertsScraper,
 }
 
 
