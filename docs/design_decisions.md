@@ -476,6 +476,8 @@ Intervals and Track **count** (the runner's call). A stretch is continuous runni
 **Trade-offs:** The arms race D3 avoided is now partly entered: fingerprints can change and break scrapers. Impersonation fetchers (`curl_cffi`) are a new dependency. Note a discrepancy found, not fixed: D3 records a "configurable honest User-Agent", but `base_scraper.py` (~line 96) sends a Chrome desktop UA string, and `USER_AGENT` in `.env.example` is not what the session uses.
 **Verdict:** ✅ Keep.
 
+**R15.1 (2026-12-07):** `fetch_backend` (`requests` | `impersonate`, per retailer on `ScraperConfig`) is the mechanism. robots.txt is enforced in code for the impersonate backend via `scrapers/robots.py` (RFC 9309 wildcard matcher; per host, 404/410 = allow all, other failure = disallow). The R15 spike's robots readings were wrong because stdlib `robotparser` ignores `*`: ssense disallows `/*?q=*` and `/*?page=*`, and Sport Experts disallows `/en-CA/Search*` in a second `User-agent: *` group.
+
 ### D4. One process-wide scrape lock; refuse rather than queue
 **Chosen:** A single `threading.Lock` guards *every* scrape entry point; concurrent triggers get 409/`started:false`, never a queue. The background job owns release in `finally`.
 **Why (recorded):** Stacked triggers once meant "scraping forever"; refusing is legible, queuing hides cost.

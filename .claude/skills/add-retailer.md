@@ -31,12 +31,12 @@ Adding a store; also when an existing scraper breaks *structurally* (re-run the 
 - Hardcoding Algolia credentials — self-rediscovery exists (D2); wire it, don't pin it.
 - Removing politeness sleeps "to test faster" (D3).
 - French-locale sites needing `/en` (Boutique Endurance / Le Coureur precedent).
-- Fighting Cloudflare — the answer is documented: don't. Mark blocked like Sporting Life.
+- Paid unblockers, residential proxies and CAPTCHA services: never (D3a). Free TLS impersonation is allowed per retailer (`fetch_backend: "impersonate"`, curl_cffi; ssense and Sport Experts precedent). If impersonation doesn't pass, mark blocked like Sporting Life.
 
 ## Checklist
 - [ ] Platform recorded on the Retailer row
 - [ ] Dry-run finds the test shoe
 - [ ] One real deal qualified end-to-end
 - [ ] Retailer Status table updated (architecture.md §10)
-- [ ] No new dependency, no bypass service
+- [ ] No paid unblocker/proxy/CAPTCHA service (free impersonation per D3a is fine); robots.txt checked with `scrapers/robots.py`, not stdlib `robotparser`
 - [ ] Wrap up per S13

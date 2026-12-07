@@ -5,6 +5,22 @@
 
 ---
 
+## R15.1 — ssense and Sport Experts scrapers (fetch_backend) — 2026-12-07
+
+Branch `claude/loving-bohr-cf9926`. The R15 spike T3 commit (findings, D3a, verdicts) never reached `main`, so it was cherry-picked onto this branch.
+
+- **[ADDED]** `ScraperConfig.fetch_backend: "requests" | "impersonate"` (default `"requests"`, omitted from the stored dict; API 422 on other values). `"impersonate"` = curl_cffi `Session(impersonate="chrome")` in `BaseScraper._build_session`, no UA override; the retry loop and the 2 s politeness sleep apply to both backends. The generic Shopify scraper honours a stored `fetch_backend`; Algolia ignores it.
+- **[ADDED]** `scrapers/robots.py`: the impersonate backend checks robots.txt before every `fetch_page` (per host, once per instance; 404/410 = allow all; any other failure = disallow). RFC 9309 wildcard matcher, because stdlib `robotparser` ignores `*`.
+- **[ADDED]** `SsenseScraper` (registry key `SSENSE`, host ssense.com): men's designers index resolves the brand slug (alias On -> on-running; brands not carried, e.g. Hoka, Brooks, return [] silently), then `/en-ca/men/designers/<slug>/shoes` first page only (paging is robots-disallowed, so large brands truncate: On Cloudmonster 2 was not on On's 120-item first page). Tile JSON-LD price, struck-through original in the oddly named `salePriceText`; PDP JSON-LD + RSC payload for original price and in-stock sizes.
+- **[ADDED]** `SportExpertsScraper` (key `Sport Experts`, host sportsexperts.ca): PDP URLs from the 20 en-CA product sitemaps (~19.8k URLs; class-level 12 h in-process cache, failures not cached), slug heuristic (model tokens contiguous, footwear only, women's/kids excluded), up to 6 PDPs per search, brand verified on the PDP JSON-LD (ProductGroup variants: in-stock sizes, min price, `DefaultListPrice` as original).
+- **[ADDED]** `curl_cffi==0.17.0` in requirements; FastAPI/Starlette/sse-starlette/mcp pins unchanged; `pip check` clean.
+- **[CHANGED]** Correction to the R15 spike: its robots conclusions used the stdlib parser and were wrong for both retailers. ssense disallows `/*?q=*` and `/*?page=*` (search and paging); Sport Experts has a second `User-agent: *` group disallowing `/en-CA/Search*` (the R15 note "robots.txt now allows all for `*`" is wrong). Hence designers-page and sitemap discovery instead of search.
+- **[VERIFIED]** Suite: 1412 passed + 1 skipped (was 1327 + 1). New: `test_robots.py`, `test_fetch_backend.py`, `test_ssense.py`, `test_sport_experts.py`, `test_registry_r15.py`; API 422 cases in `test_scraper_config.py`. Dry-run (`search_products_filtered` + `get_product_details`, from the runner's residential Mac, not Hetzner): ssense Nike Pegasus Premium -> 2 results, $219 and $243 against $270 original, in stock with sizes; Hoka Clifton 10 -> 0 (not carried). Sport Experts Brooks Ghost 18 -> 3 PDPs ($179.99 x2, GTX $209.99), Nike Pegasus 42 -> 1 ($179.99); none on sale.
+- **[BLOCKED]** Not verified: a run from the Hetzner IP (the R15 probe showed L1 passes there) and a full scrape writing price records/deals.
+- **Runner steps (production, not code):** (1) deploy, rebuilding the image so curl_cffi installs; (2) un-mark Sport Experts unscrapable and check its row's `base_url` is `https://www.sportsexperts.ca` (name or host must match the registry); (3) onboard ssense (#15): `base_url` `https://www.ssense.com`, scraping enabled; (4) `mark_retailer_unscrapable` for SportChek (#14) with the R15 reason; (5) run a single-retailer scrape for each, confirm price records, and a deal once a watched model is on sale.
+
+---
+
 ## R15 — Bot-protected retailers probe spike — 2026-12-07
 
 Branch `claude/bot-protected-retailers-spike-5bef66` (the first commits landed on `main` via PR #106). Gate 0: the runner amended D3 to D3a (free browser-like fetching per retailer; politeness, robots.txt, no paid unblockers, no residential proxies, no CAPTCHA services, no spoofing other companies' bots). The probe ran from Hetzner (production IP, Finland) at 2026-12-07 22:11 UTC: Python 3.12 in a `python:3.12-slim` container, curl_cffi 0.17.0, `--no-l3`, no `--l2-cmd`, so L2 and L3 were not run. L0 is production's `requests` session headers.
