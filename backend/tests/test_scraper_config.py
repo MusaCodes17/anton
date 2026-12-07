@@ -137,3 +137,14 @@ def test_mcp_onboard_rejects_partial_algolia_without_writing(monkeypatch):
 
 def test_model_as_stored_omits_unset_keys():
     assert ScraperConfig.model_validate({"notes": "x"}).as_stored() == {"notes": "x"}
+
+
+# ---- fetch_backend (R15.1 / D3a) ----
+
+def test_bogus_fetch_backend_rejected_on_post_and_put():
+    assert _post("SC bogus", {"fetch_backend": "bogus"}).status_code == 422
+    ok = _post("SC bogus put", {"notes": "x"})
+    assert ok.status_code in (200, 201)
+    r = call("PUT", f"/api/retailers/{ok.json()['id']}",
+             {"scraper_config": {"fetch_backend": "bogus"}})
+    assert r.status_code == 422

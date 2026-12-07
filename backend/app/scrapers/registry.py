@@ -61,9 +61,14 @@ def build_dynamic_scraper(retailer: Retailer) -> Optional[BaseScraper]:
         return ShopifyScraper(
             retailer_name=retailer.name,
             base_url=retailer.base_url,
-            config={"use_browser": False},
+            config={
+                "use_browser": False,
+                "fetch_backend": cfg.get("fetch_backend", "requests"),
+            },
         )
 
+    # Algolia is left on its own client: its API host isn't bot-walled, so
+    # fetch_backend does not apply there (R15.1).
     if retailer.platform == "algolia":
         required = ("algolia_app_id", "algolia_api_key", "algolia_index")
         if not all(cfg.get(k) for k in required):

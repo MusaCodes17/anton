@@ -28,6 +28,8 @@ playwright==1.41.0
 beautifulsoup4==4.12.3
 lxml==5.1.0
 html5lib==1.1
+# R15.1/D3a: TLS impersonation for bot-walled retailers; no starlette/fastapi dependency
+curl_cffi==0.17.0
 httpx==0.28.1  # bumped from 0.26.0: mcp[cli] requires httpx>=0.27.1
 requests==2.31.0
 
