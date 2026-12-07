@@ -14,6 +14,8 @@ The spike only makes sense if D3 is amended. Proposed wording:
 
 If the runner keeps D3 as is, R15 closes here and nothing changes.
 
+**Gate 0 outcome (2026-12-07): the runner amended D3 to D3a as worded above.** D3a goes into `design_decisions.md` in T3, with D3 marked as amended.
+
 ## Where things stand (from the repo, not memory)
 
 | Retailer | Status | Blocker |

@@ -1,0 +1,26 @@
+[
+  {
+    "retailer": "sportexperts",
+    "homepage": "https://www.sportexperts.ca/en-CA/",
+    "search": "https://www.sportexperts.ca/en-CA/search?text=pegasus",
+    "pdp": ""
+  },
+  {
+    "retailer": "sportinglife",
+    "homepage": "https://www.sportinglife.ca/en-CA/",
+    "search": "https://www.sportinglife.ca/en-CA/search?q=pegasus",
+    "pdp": ""
+  },
+  {
+    "retailer": "sportchek",
+    "homepage": "https://www.sportchek.ca/en.html",
+    "search": "https://www.sportchek.ca/en/search-results.html?q=pegasus",
+    "pdp": ""
+  },
+  {
+    "retailer": "ssense",
+    "homepage": "https://www.ssense.com/en-ca",
+    "search": "https://www.ssense.com/en-ca/men?q=pegasus",
+    "pdp": ""
+  }
+]
