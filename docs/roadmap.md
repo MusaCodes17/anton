@@ -895,11 +895,11 @@ Built on branch `r14-lean-mcp-payloads`, no migration. Follow-up: six of the sev
 
 ---
 
-## R15 — Bot-protected retailers: probe spike 🔶 proposed *(scoped 2026-12-04 at the runner's request)*
+## R15 — Bot-protected retailers: probe spike ✅ spike done 2026-12-07
 
-Probe Sport Experts, Sporting Life, SportChek and ssense up a fetch ladder (L0 `requests` → L1 `curl_cffi` impersonation → L2 JS-challenge pass → L3 real browser) from Hetzner and from home, and build only retailers that return parseable prices from Hetzner within robots.txt. Gated on Gate 0: the runner amending D3 to D3a; if D3 stands, R15 closes with no change. Spike script only: no app code, DB writes or `requirements.txt` change.
+Probed from Hetzner under D3a (the runner amended D3 at Gate 0). Outcome: **ssense** builds at L1 (`curl_cffi` chrome impersonation, Product JSON-LD price on PDP and search); **Sport Experts** builds at L1, PDP-based (it is Cloudflare now, not Imperva; search is unreliable); **SportChek** is unscrapable (L1 passes Akamai but the PDP is a client-rendered shell; L3 untried by the runner's choice); **Sporting Life** stays dark (its robots.txt is behind a JS challenge). The home comparison run, L2 and L3 were not run. Details: changelog R15 entry (2026-12-07) and design_decisions D3a.
 
-**Plan doc:** `docs/R15_BOT_PROTECTED_SPIKE.md` (deleted when R15 closes; findings move to design_decisions D3/D3a, the architecture.md retailer table and the changelog).
+**R15.1 — build (not scheduled).** Add a `fetch_backend: "requests" | "impersonate"` field on `ScraperConfig` per retailer, with `curl_cffi` in `requirements.txt` (no Starlette dependency, but run the pin check). Then one scraper per winning retailer (ssense, Sport Experts) through the onboarding flow. Sport Experts must be un-marked unscrapable when its scraper ships. Runner step, not code: `mark_retailer_unscrapable` for SportChek (#14) in production.
 
 ---
 
