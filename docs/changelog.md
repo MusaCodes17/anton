@@ -1,7 +1,38 @@
 # Anton — Session Changelog
 
-**Last Updated:** 2026-11-06
+**Last Updated:** 2026-12-07
 **Status / current focus:** see `docs/project_state.md` (the perishable snapshot). This file is the append-only session log — the authoritative record of *what happened*; the `docs/` suite is the reference material.
+
+---
+
+## R15 — Bot-protected retailers probe spike — 2026-12-07
+
+Branch `claude/bot-protected-retailers-spike-5bef66` (the first commits landed on `main` via PR #106). Gate 0: the runner amended D3 to D3a (free browser-like fetching per retailer; politeness, robots.txt, no paid unblockers, no residential proxies, no CAPTCHA services, no spoofing other companies' bots). The probe ran from Hetzner (production IP, Finland) at 2026-12-07 22:11 UTC: Python 3.12 in a `python:3.12-slim` container, curl_cffi 0.17.0, `--no-l3`, no `--l2-cmd`, so L2 and L3 were not run. L0 is production's `requests` session headers.
+
+| Retailer | Wall | L0 | First passing rung | PDP | Search | Verdict |
+|---|---|---|---|---|---|---|
+| ssense (#15) | Cloudflare | 403 "Just a moment..." everywhere | L1-chrome | 200, Product JSON-LD price 230 (On Cloudmonster 2) | L1-chrome 200, JSON-LD price + 5 items | **Build** (L1) |
+| Sport Experts | Cloudflare (R7.3 recorded Imperva) | 403 everywhere | L1-chrome | 200, JSON-LD price 179.99 (Brooks Ghost 18) | L1-chrome 403; L1-safari 200 but only on the dollar-amount fallback, item_count 0, redirected to `/en-CA/Search` | **Build** (L1, PDP-based; search unreliable) |
+| SportChek (#14) | Akamai | 403 "Access Denied" | L1-chrome 200 (307 KB, no challenge) | no Product JSON-LD price | 200 at L1, dollar-amount fallback only, item_count 0 (weak) | **Unscrapable** |
+| Sporting Life | Cloudflare managed JS challenge, even on `/robots.txt` | 403 | none (L1-chrome also 403; plain curl from a Mac too) | not tested: the probe refuses URLs whose robots.txt it can't read | | **Unscrapable** (stays dark) |
+| Champs Sports | geo-redirect, not a bot wall | | | | | out of scope, unchanged |
+
+**Verdicts.**
+- **ssense: build.** L1 is the preferred rung, so no RAM cost.
+- **Sport Experts: build, PDP-based.** Search is unreliable, so the scraper should not depend on it. Its robots.txt (fetched 2026-12-07) now says `User-agent: *` / `Allow: /`, with a Cloudflare `Content-Signal: search=yes,ai-train=no,use=reference` line, and disallows only named AI and other bots (ClaudeBot, GPTBot, CCBot and so on). Search is no longer robots-disallowed as R7.3 recorded. Anton is a personal price watcher, not AI training. It stays marked unscrapable until the build ships.
+- **SportChek: unscrapable.** L1 passes Akamai, but the PDP is a client-rendered shell. Inspecting the saved PDP: title "General PDP Template", no data blobs (`__NEXT_DATA__` etc.), no escaped price keys, no API URLs. The price appears only after JS runs. The runner chose to skip the L3 (real browser) attempt, so L3 is untested.
+- **Sporting Life: unscrapable.** Its robots.txt itself sits behind a JS challenge; L2 was not attempted.
+
+**[ADDED]** `scripts/spikes/bot_protected_probe.py`, its target list and `scripts/spikes/README_bot_protected_probe.md`. Standalone; imports nothing from `backend/`.
+
+**[CHANGED]** `design_decisions.md`: D3 is marked amended; D3a added (see it for the User-Agent discrepancy: D3 records an honest UA, `base_scraper.py` sends a Chrome desktop UA; recorded, not fixed). Docs updated: `architecture.md` retailer table, `project_state.md` retailer lines, `roadmap.md` §R15 (spike done; R15.1 build, not scheduled). The spike plan doc is deleted per AGENTS.md §3.
+
+**[BLOCKED] / not done.**
+- The home (Montreal) comparison run was skipped by the runner: every retailer that matters passed from Hetzner, so it could only have informed Sporting Life.
+- L2 and L3 were not run. The runner skipped the SportChek L3 attempt.
+- Production DB step, a runner action: `mark_retailer_unscrapable` for SportChek (#14), with the reason above. Sporting Life and Sport Experts are already marked; Sport Experts stays marked until its scraper ships.
+
+**[VERIFIED]** The probe's `--self-test` and `--dry-run` pass. No app code changed; full backend suite 1327 passed + 1 skipped (unchanged), run locally on the main checkout's Python 3.10 venv.
 
 ---
 

@@ -467,6 +467,13 @@ Intervals and Track **count** (the runner's call). A stretch is continuous runni
 **Why (recorded):** Personal-scale scraping should be a good citizen; the arms race costs money and ethics for marginal coverage.
 **Advantages:** Low ban risk; clean conscience; predictable load.
 **Trade-offs:** Full scrapes take 20–30+ minutes; two retailers' prices are invisible.
+**Verdict:** 🔁 **Amended 2026-12-07 by D3a**
+
+### D3a. Free browser-like fetching per retailer; politeness unchanged
+**Chosen:** Free, open-source browser-like fetching is allowed per retailer: TLS impersonation, and solving JS challenges with no human or CAPTCHA step. The following still hold: politeness sleeps, robots.txt, no paid unblockers, no residential proxies, no CAPTCHA-solving services, and no spoofing as other companies' bots.
+**Why (recorded):** R15 probe (2026-12-07, from Hetzner, the production IP): every protected retailer returns 403 to production's `requests` session, while `curl_cffi` browser impersonation passes Cloudflare (ssense, Sport Experts) and Akamai (SportChek) at zero cost and no extra RAM.
+**Advantages:** Two retailers (ssense, Sport Experts) become scrapable with one fetch-layer change; no paid service, no browser process.
+**Trade-offs:** The arms race D3 avoided is now partly entered: fingerprints can change and break scrapers. Impersonation fetchers (`curl_cffi`) are a new dependency. Note a discrepancy found, not fixed: D3 records a "configurable honest User-Agent", but `base_scraper.py` (~line 96) sends a Chrome desktop UA string, and `USER_AGENT` in `.env.example` is not what the session uses.
 **Verdict:** ✅ Keep.
 
 ### D4. One process-wide scrape lock; refuse rather than queue
