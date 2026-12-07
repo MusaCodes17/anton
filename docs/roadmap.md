@@ -895,6 +895,14 @@ Built on branch `r14-lean-mcp-payloads`, no migration. Follow-up: six of the sev
 
 ---
 
+## R15 — Bot-protected retailers: probe spike 🔶 proposed *(scoped 2026-12-04 at the runner's request)*
+
+Probe Sport Experts, Sporting Life, SportChek and ssense up a fetch ladder (L0 `requests` → L1 `curl_cffi` impersonation → L2 JS-challenge pass → L3 real browser) from Hetzner and from home, and build only retailers that return parseable prices from Hetzner within robots.txt. Gated on Gate 0: the runner amending D3 to D3a; if D3 stands, R15 closes with no change. Spike script only: no app code, DB writes or `requirements.txt` change.
+
+**Plan doc:** `docs/R15_BOT_PROTECTED_SPIKE.md` (deleted when R15 closes; findings move to design_decisions D3/D3a, the architecture.md retailer table and the changelog).
+
+---
+
 ## Parked & gated — one list *(added and confirmed by the runner 2026-10-10)*
 
 *Everything deliberately not built, in one place. Each item names why it's parked and the trigger that would reopen it. Detail stays in the item's own section; this list is the index. When a trigger fires, move the item back into its milestone.*
