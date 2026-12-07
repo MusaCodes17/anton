@@ -1,0 +1,26 @@
+[
+  {
+    "retailer": "sportexperts",
+    "homepage": "https://www.sportsexperts.ca/en-CA/",
+    "search": "https://www.sportsexperts.ca/en-CA/search?keywords=ghost",
+    "pdp": "https://www.sportsexperts.ca/en-CA/p-ghost-18-mens-running-shoes/722591"
+  },
+  {
+    "retailer": "sportinglife",
+    "homepage": "https://www.sportinglife.ca/en-CA/",
+    "search": "https://www.sportinglife.ca/en-CA/search?q=pegasus",
+    "pdp": "https://www.sportinglife.ca/en-CA/shoes/men/running-shoes/cushion-running-shoes/mens-pegasus-plus-2-running-shoe/25932310-00294601.html"
+  },
+  {
+    "retailer": "sportchek",
+    "homepage": "https://www.sportchek.ca/en.html",
+    "search": "https://www.sportchek.ca/en/search-results.html?q=pegasus",
+    "pdp": "https://www.sportchek.ca/en/pdp/nike-men-s-air-zoom-pegasus-41-running-shoes-80530775f.html"
+  },
+  {
+    "retailer": "ssense",
+    "homepage": "https://www.ssense.com/en-ca",
+    "search": "https://www.ssense.com/en-ca/men?q=pegasus",
+    "pdp": "https://www.ssense.com/en-ca/men/product/on-running/black-cloudmonster-2-sneakers/16790931"
+  }
+]
