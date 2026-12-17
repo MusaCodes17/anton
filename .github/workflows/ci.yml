@@ -4,6 +4,10 @@
 # No path filters on purpose: if these become required checks, a filtered
 # workflow never reports on docs-only PRs and leaves them pending forever.
 # The whole run is short enough to always run both jobs.
+#
+# On a push to main, after both jobs pass, the `deploy` job ships to the
+# Hetzner host (RA3, docs/roadmap.md §RA3). `deploy/deploy.sh` documents the
+# rollback runbook.
 name: CI
 
 on:
@@ -11,9 +15,11 @@ on:
   push:
     branches: [main]
 
+# Never cancel a run on main — it may be mid-deploy (a half-finished
+# `docker compose up --build`); PR runs still cancel superseded pushes.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   backend:
@@ -49,3 +55,72 @@ jobs:
       - run: npm ci
       # No `npm run lint`: package.json declares it, but eslint isn't installed.
       - run: npm run build
+      # RA2.1: the bundle must carry no credential (no baked-in bearer token).
+      - name: Secret grep on dist/
+        run: |
+          if grep -rniE 'bearer [a-f0-9]{16}|VITE_ANTON_SECRET' dist/; then
+            echo "::error::credential-like string found in dist/"
+            exit 1
+          fi
+      # What was tested is what ships: the deploy job rsyncs this exact build.
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 7
+          if-no-files-found: error
+
+  # RA3 (docs/roadmap.md §RA3, D1): push to main = deploy. Backend first via
+  # deploy/deploy.sh on the host (snapshot -> ff-only -> compose up --build ->
+  # healthy), then the CI-built dist/, so a new UI never meets an old API.
+  # The production .env stays on the server; CI only holds the deploy key.
+  deploy:
+    name: deploy (Hetzner)
+    needs: [backend, frontend]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # One deploy at a time, never cancelled midway: two overlapping
+    # `up --build` runs would race the single container (INV-9).
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-dist
+          path: dist
+      # D3: a CI-only ed25519 key; the host key is pinned (no
+      # StrictHostKeyChecking=no).
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host deploy-target
+            HostName $DEPLOY_HOST
+            User $DEPLOY_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+          EOF
+      # The script is streamed from this commit, not read from the server
+      # checkout (which deploy.sh itself fast-forwards); it cd's to ~/anton.
+      - name: Deploy backend (deploy/deploy.sh)
+        run: |
+          ssh deploy-target "f=\$(mktemp) && cat > \"\$f\" && bash \"\$f\" '$GITHUB_SHA'; rc=\$?; rm -f \"\$f\"; exit \$rc" < deploy/deploy.sh
+      # No --delete: old hashed chunks stay so tabs opened on the previous
+      # build can still lazy-load; prune /var/www/anton/assets by hand.
+      - name: Publish frontend
+        run: rsync -rz --checksum dist/ deploy-target:/var/www/anton/
+      - name: Public health check
+        run: curl -fsS --retry 5 --retry-delay 5 --retry-all-errors https://anton.musasouled.com/health
