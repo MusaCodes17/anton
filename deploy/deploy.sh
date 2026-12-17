@@ -31,9 +31,10 @@
 # Secrets: production secrets live in backend/.env (gitignored) and stay on the
 # host. This script never reads, prints or changes that file or any env var.
 #
-# How CI calls it (.github/workflows/deploy.yml): it extracts this script from
-# the commit being deployed and runs
-#     bash /tmp/<tmpfile> <sha> <repo_dir>
+# How CI calls it (.github/workflows/ci.yml, job `deploy`): it streams this
+# script from the commit being deployed over ssh into a temp file on the host
+# and runs
+#     bash <tmpfile> <sha>
 # so the script must not assume it lives inside the repo: argument 2 is the
 # repo checkout (default ~/anton) and the script cd's there. The whole body is
 # in main(), called on the last line, so bash has parsed everything before git
