@@ -4,7 +4,7 @@ promo codes, price records, deals, dashboard stats and scrape requests.
 Re-exported from `app.models.schemas`.
 """
 from datetime import date, datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -60,7 +60,11 @@ class ScraperConfig(BaseModel):
     known keys and the Algolia all-or-nothing rule at the API boundary (a
     malformed config 422s here instead of failing at scrape time). Unknown keys
     are allowed (bespoke scrapers read their own). The column stays plain JSON:
-    use `as_stored()` to get the dict that is persisted."""
+    use `as_stored()` to get the dict that is persisted.
+
+    `fetch_backend` (R15.1 / D3a) picks the HTTP client: "requests" (default,
+    omitted from the stored dict so existing rows keep their shape) or
+    "impersonate" (curl_cffi Chrome TLS impersonation + robots.txt check)."""
     model_config = ConfigDict(extra="allow")
 
     algolia_app_id: Optional[str] = None
@@ -74,6 +78,7 @@ class ScraperConfig(BaseModel):
     unscrapable: Optional[bool] = None
     unscrapable_reason: Optional[str] = None
     notes: Optional[str] = None
+    fetch_backend: Literal["requests", "impersonate"] = "requests"
 
     @model_validator(mode="after")
     def _algolia_keys_all_or_nothing(self):
@@ -88,7 +93,10 @@ class ScraperConfig(BaseModel):
 
     def as_stored(self) -> dict:
         """The plain dict to persist: unset keys omitted, extras included."""
-        return self.model_dump(exclude_none=True)
+        data = self.model_dump(exclude_none=True)
+        if data.get("fetch_backend") == "requests":
+            del data["fetch_backend"]
+        return data
 
 
 class RetailerBase(BaseModel):

@@ -25,6 +25,8 @@ from app.scrapers.enroute_run import EnRouteRunScraper
 from app.scrapers.sail import SailScraper
 from app.scrapers.boutique_courir import BoutiqueCourirScraper
 from app.scrapers.champs_sports import ChampsSportsScraper
+from app.scrapers.ssense import SsenseScraper
+from app.scrapers.sport_experts import SportExpertsScraper
 from app.scrapers.shopify_scraper import ShopifyScraper
 from app.scrapers.algolia_scraper import AlgoliaScraper
 
@@ -44,6 +46,8 @@ BESPOKE_SCRAPERS: dict[str, type[BaseScraper]] = {
     'SAIL': SailScraper,
     'Boutique Courir': BoutiqueCourirScraper,
     'Champs Sports Canada': ChampsSportsScraper,
+    'SSENSE': SsenseScraper,
+    'Sport Experts': SportExpertsScraper,
 }
 
 
@@ -61,9 +65,14 @@ def build_dynamic_scraper(retailer: Retailer) -> Optional[BaseScraper]:
         return ShopifyScraper(
             retailer_name=retailer.name,
             base_url=retailer.base_url,
-            config={"use_browser": False},
+            config={
+                "use_browser": False,
+                "fetch_backend": cfg.get("fetch_backend", "requests"),
+            },
         )
 
+    # Algolia is left on its own client: its API host isn't bot-walled, so
+    # fetch_backend does not apply there (R15.1).
     if retailer.platform == "algolia":
         required = ("algolia_app_id", "algolia_api_key", "algolia_index")
         if not all(cfg.get(k) for k in required):

@@ -7,12 +7,20 @@ from abc import ABC, abstractmethod
 from typing import List, Dict, Optional
 from datetime import datetime, timezone
 import requests
+from curl_cffi import requests as curl_requests
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
 import re
+from urllib.parse import urlparse
 
 # Set up logging
 logger = logging.getLogger(__name__)
+
+# curl_cffi's RequestException is NOT a subclass of requests.RequestException,
+# so the fetch retry loop must catch both (R15.1 / D3a).
+_FETCH_ERRORS = (requests.RequestException, curl_requests.exceptions.RequestException)
+
+_FETCH_BACKENDS = ("requests", "impersonate")
 
 
 class BaseScraper(ABC):
@@ -91,11 +99,69 @@ class BaseScraper(ABC):
         self.retailer_name = retailer_name
         self.base_url = base_url
         self.config = config or {}
-        self.session = requests.Session()
-        self.session.headers.update({
+        self.fetch_backend = self.config.get("fetch_backend") or "requests"
+        if self.fetch_backend not in _FETCH_BACKENDS:
+            raise ValueError(
+                f"Unknown fetch_backend {self.fetch_backend!r}; "
+                f"expected one of {', '.join(_FETCH_BACKENDS)}"
+            )
+        self._robots_cache: Dict[str, Optional[str]] = {}
+        self.session = self._build_session()
+
+    def _build_session(self):
+        """HTTP session for the configured fetch_backend (R15.1 / D3a).
+
+        "requests" is the original behaviour. "impersonate" uses curl_cffi with
+        a Chrome TLS/HTTP2 fingerprint for bot-walled retailers.
+        """
+        if self.fetch_backend == "impersonate":
+            # No User-Agent override: curl_cffi sends a UA matching the TLS
+            # fingerprint it impersonates; overriding it would create a
+            # mismatch that Cloudflare detects.
+            return curl_requests.Session(impersonate="chrome")
+        session = requests.Session()
+        session.headers.update({
             'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
         })
-        
+        return session
+
+    def _robots_allows(self, url: str) -> bool:
+        """Whether robots.txt permits fetching `url` (impersonate backend only).
+
+        Fetches each host's robots.txt once per scraper instance. 404/410 means
+        no rules (allow all). Any other non-200 or an exception is treated as
+        disallowed for this instance: conservative, matching the R15 probe.
+        """
+        from app.scrapers.robots import robots_allows
+
+        parsed = urlparse(url)
+        host = f"{parsed.scheme}://{parsed.netloc}"
+        if host not in self._robots_cache:
+            robots_url = f"{host}/robots.txt"
+            body: Optional[str] = None  # None = unreadable -> disallow
+            try:
+                resp = self.session.get(robots_url, timeout=10)
+                time.sleep(2)  # politeness
+                if resp.status_code == 200:
+                    body = resp.text
+                elif resp.status_code in (404, 410):
+                    body = ""
+                else:
+                    logger.warning(
+                        f"[{self.retailer_name}] robots.txt at {robots_url} returned "
+                        f"HTTP {resp.status_code}; treating {host} as disallowed"
+                    )
+            except _FETCH_ERRORS as e:
+                logger.warning(
+                    f"[{self.retailer_name}] could not read {robots_url}: {e}; "
+                    f"treating {host} as disallowed"
+                )
+            self._robots_cache[host] = body
+        body = self._robots_cache[host]
+        if body is None:
+            return False
+        return robots_allows(body, url)
+
     def fetch_page(self, url: str, use_browser: bool = False) -> Optional[str]:
         """
         Fetch page content using requests or Playwright
@@ -107,6 +173,11 @@ class BaseScraper(ABC):
         Returns:
             HTML content or None if failed
         """
+        if self.fetch_backend == "impersonate" and not self._robots_allows(url):
+            logger.warning(
+                f"[{self.retailer_name}] robots.txt disallows {url}; not fetching"
+            )
+            return None
         try:
             if use_browser:
                 return self._fetch_with_browser(url)
@@ -138,7 +209,7 @@ class BaseScraper(ABC):
                 response.raise_for_status()
                 time.sleep(2)  # be polite after every successful fetch
                 return response.text
-            except requests.RequestException as e:
+            except _FETCH_ERRORS as e:
                 last_exc = e
                 if attempt < self._RETRY_ATTEMPTS:
                     logger.warning(
