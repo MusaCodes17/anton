@@ -2,7 +2,7 @@
 
 Run with backend/venv/bin/python:
   auth     DCR + PKCE sign-in via a loopback callback; saves tokens to a gitignored state file
-  probe    refresh once (records rotation + lifetimes), tools/list, querySportRecords, getActivityDetail, fixtures
+  probe    refresh once (records rotation + lifetimes), tools/list, querySportRecords, queryActivitySummary, fixtures
   refresh  refresh again later (run days apart to prove unattended refresh)
 Tokens are never printed.
 """
@@ -121,8 +121,8 @@ def probe():
     m = re.search(r"LabelId: (\d+) \| SportType: (\d+)", txt)
     if not m: print("no LabelId in text"); return
     rec = {"labelId": m.group(1), "sportType": int(m.group(2))}
-    sc, det, _, _ = rpc(tok, "tools/call", {"name": "getActivityDetail", "arguments": {"labelId": str(rec["labelId"]), "sportType": rec["sportType"]}}, sid, 4)
-    print("getActivityDetail", sc); json.dump(scrub(det), open(f"{FIX}/get_activity_detail.json", "w"), indent=1)
+    sc, det, _, _ = rpc(tok, "tools/call", {"name": "queryActivitySummary", "arguments": {"labelId": str(rec["labelId"]), "sportType": rec["sportType"]}}, sid, 4)
+    print("queryActivitySummary", sc); json.dump(scrub(det), open(f"{FIX}/query_activity_summary.json", "w"), indent=1)
     print(json.dumps(det)[:2000])
 
 

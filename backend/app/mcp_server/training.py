@@ -525,7 +525,7 @@ when it changed — no confirmation needed (C13). Report the returned
 Only if it fails because COROS isn't connected, fall back to the steps below.
 
 ## Step 1 — Fetch fitness assessment from COROS (fallback)
-Call `queryFitnessAssessmentOverview` from the COROS MCP connector.
+Call `queryEvoLab` (section=overview, no dates) from the COROS MCP connector.
 This returns VO2 max, lactate-threshold pace, race predictions, and
 running level. Do NOT call record_athlete_metrics yet.
 
@@ -566,7 +566,7 @@ fitness card will now show the updated metrics."
 ## General rules
 - Never record metrics without explicit runner confirmation (C9)
 - Never invent or extrapolate values not present in the COROS response
-- If queryFitnessAssessmentOverview fails or returns no data, say so and stop
+- If queryEvoLab fails or returns no data, say so and stop
 - Keep the tone direct and concise
 """
 

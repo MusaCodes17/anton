@@ -1,7 +1,18 @@
 # Anton — Session Changelog
 
-**Last Updated:** 2026-12-07
+**Last Updated:** 2026-12-18
 **Status / current focus:** see `docs/project_state.md` (the perishable snapshot). This file is the append-only session log — the authoritative record of *what happened*; the `docs/` suite is the reference material.
+
+---
+
+## COROS tool rename fix (poller detail + fitness) — 2026-12-18
+
+Branch `fix/coros-activity-summary-rename`. COROS renamed tools on its MCP server; the poller's anchored contract caught it loudly as designed (C11).
+
+- **[CHANGED]** Run detail: `getActivityDetail` is gone (`-32602 Tool not found`), so every new run failed `_handle_run` and nothing reached the inbox (run 482528394890739720, 2026-12-17, was logged by hand via `confirm_coros_run`). `CorosMcpClient.get_run_detail` now calls `queryActivitySummary`, which returns the same metrics report. The new `queryActivityDetail` is a different report (devices, gear, weather, recovery HR) and is deliberately not used. Fixture renamed `get_activity_detail.json` → `query_activity_summary.json`; the text is unchanged and matches a live capture.
+- **[CHANGED]** Fitness: `queryFitnessAssessmentOverview` was renamed `queryEvoLab`. `fitness_overview()` now calls it with `{"section": "overview"}` and no dates, because dates return history instead of today's values. The report text is identical, so the parser and the `fitness_overview.json` fixture are unchanged. This failed quietly: `_sync_fitness` logs and swallows errors, and the run failure also skipped the fitness and best-effort steps. The live reading on 2026-12-18 (VO2max 59, threshold 3:27/km) equals the 2026-12-16 snapshot, so no reading was lost.
+- **[CHANGED]** `sync_coros_runs` prompt ("do NOT call queryActivitySummary"), the `sync_athlete_metrics` fallback prompt and the `scripts/spikes/coros_mcp_client.py` probe use the new names. `scripts/spikes/fixtures/tools_list.json` is a historical capture and is left as is.
+- **[VERIFIED]** Suite: 1413 passed + 1 skipped (was 1412 + 1). New: `test_get_run_detail_calls_query_activity_summary`. Updated: the fitness tool-call test (now pins `queryEvoLab` + `section=overview`) and the prompt test. Not verified: a live poll against production (needs deploy, then "Sync now").
 
 ---
 

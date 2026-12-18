@@ -32,7 +32,7 @@ def _fixture_text(name: str) -> str:
 
 
 LIST_TEXT = _fixture_text("query_sport_records.json")
-DETAIL_TEXT = _fixture_text("get_activity_detail.json")
+DETAIL_TEXT = _fixture_text("query_activity_summary.json")
 FITNESS_TEXT = _fixture_text("fitness_overview.json")
 
 
@@ -201,6 +201,15 @@ def test_get_run_detail_passes_label_as_string():
     assert s.calls[0]["json"]["params"]["arguments"] == {"labelId": "480858305181286402", "sportType": 100}
 
 
+def test_get_run_detail_calls_query_activity_summary():
+    # COROS's Dec 2026 rename: getActivityDetail is gone (-32602 "Tool not found"),
+    # and queryActivityDetail is now a devices/weather report — the metrics live
+    # in queryActivitySummary.
+    c, s, _ = client(ok(DETAIL_TEXT))
+    c.get_run_detail("480858305181286402", 100)
+    assert s.calls[0]["json"]["params"]["name"] == "queryActivitySummary"
+
+
 def test_fetch_run_end_to_end():
     run = parse_sport_records(LIST_TEXT)[0]
     c, _, _ = client(ok(DETAIL_TEXT))
@@ -313,10 +322,12 @@ def test_fitness_unrecognized_header_fails_loudly():
         parse_fitness_overview("No fitness assessment available")
 
 
-def test_fitness_overview_calls_the_tool_with_no_arguments():
+def test_fitness_overview_calls_evolab_overview_without_dates():
+    # COROS's Dec 2026 rename: queryFitnessAssessmentOverview -> queryEvoLab.
+    # No dates: with startDate/endDate/days EvoLab returns history, not today's values.
     c, s, _ = client(ok(FITNESS_TEXT))
     assert c.fitness_overview().vo2max == 59.0
-    assert s.calls[0]["json"]["params"] == {"name": "queryFitnessAssessmentOverview", "arguments": {}}
+    assert s.calls[0]["json"]["params"] == {"name": "queryEvoLab", "arguments": {"section": "overview"}}
 
 
 # --- location (R5.4.1) ------------------------------------------------------------
