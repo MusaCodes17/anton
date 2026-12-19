@@ -1,9 +1,20 @@
 # Anton — Session Changelog
 
-**Last Updated:** 2026-12-18
+**Last Updated:** 2026-12-19
 **Status / current focus:** see `docs/project_state.md` (the perishable snapshot). This file is the append-only session log — the authoritative record of *what happened*; the `docs/` suite is the reference material.
 
 ---
+
+## External price freshness — observed_at, deal expiry, bulk archive — 2026-12-19
+
+Branch `fix/external-price-freshness`. Design: `docs/design_decisions.md` D9a. Bug: the first live external run recorded prices the agent's page reader served from cache (Dec 6–17 copies), and Anton stamped them as Dec 19.
+
+- **[ADDED]** `record_external_prices` items take `observed_at` (ISO 8601): stored as the price record's `scraped_at` and the deal's `last_seen_at`; older than 48 h or in the future rejects the item (error by index). Missing = now. Result gains `deals_expired`.
+- **[ADDED]** `deals.last_seen_at` (nullable; migration `c0d1e2f3a4b5`, additive, reversible). `DealStore.upsert_deal(seen_at=)` stamps it on every create/refresh, scrapers included; `record_price(scraped_at=)` lets the external path pass the observation time.
+- **[ADDED]** `external_prices.expire_unconfirmed_external_deals`: retires active deals at external retailers unconfirmed for 3 days (fallback `detected_at`). Runs after each batch and daily at 04:30 Toronto (`schedule.apply_external_expiry`, shared scheduler).
+- **[ADDED]** `deals.archive_deals(detected_before=, retailer_ids=, dry_run=True)` with REST `POST /api/deals/archive` and MCP `archive_deals` (re-exported). Retires (is_active=False) only; rows and price history kept.
+- **[VERIFIED]** Suite: 1463 passed + 1 skipped (was 1441 + 1). New: 13 tests in `test_external_prices.py` (observed_at storage/UTC conversion/limits, expiry scoping, last_seen refresh), `test_archive_deals.py` (8), 3 REST tests in `test_external_prices_api.py`. Migration upgrade → downgrade → upgrade on a fresh SQLite. `alembic check` reports 4 pre-existing OAuth/session index drifts, unrelated (not fixed here).
+- **Not done:** `docs/project_state.md` refresh; noted, not fixed: "Le Coureur Nordique" and "Le coureur nordique" are two retailer rows for one store, so its deals show twice.
 
 ## External prices — scheduled Claude task covers retailers Anton can't scrape — 2026-12-18
 
