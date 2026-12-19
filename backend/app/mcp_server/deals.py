@@ -1,7 +1,7 @@
 """Deal-watching MCP surface: deals, watchlist, retailers, scraping, price history, coupons."""
 from dataclasses import asdict
 from typing import List, Optional, Union
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from mcp.server.fastmcp import Context
 from sqlalchemy import desc, func
@@ -331,6 +331,15 @@ def record_external_prices(items: List[dict]) -> dict:
             sizes (list of strings, optional): sizes currently available.
             colorway (string, optional).
             image_url (string, optional).
+            observed_at (string, strongly recommended): ISO 8601 time you
+                actually read the price on the LIVE page, e.g.
+                "2026-12-19T05:02:00Z". If your page reader served a cached
+                copy, use the copy's date, or better, don't report it.
+                Observations older than 48 h (or in the future) are rejected
+                with an error for that item. Missing = "read just now".
+
+    Freshness: deals at these retailers expire if no report confirms them for
+    3 days (nothing else re-checks them), so report every run.
 
     Replacement rule: report EVERY matching product URL you find at a retailer
     for a shoe. For each (shoe, retailer) pair in the batch, active deals at
@@ -340,7 +349,11 @@ def record_external_prices(items: List[dict]) -> dict:
 
     Returns on success:
       {"success": True, "recorded": int, "deals_created": int,
-       "deals_retired": int, "errors": [{"index": int, "error": str}]}
+       "deals_retired": int, "deals_expired": int,
+       "errors": [{"index": int, "error": str}]}
+    deals_retired counts deals retired by this batch (price no longer
+    qualifies, or URL not reported for a reported pair); deals_expired counts
+    deals at any external retailer retired for going 3 days unconfirmed.
     A bad item is skipped and listed in errors by its index; the other items
     are still processed. An oversized batch (over 200) or a non-list is
     rejected whole: {"success": False, "error": ...} and nothing is written.
@@ -350,6 +363,50 @@ def record_external_prices(items: List[dict]) -> dict:
             result = external_prices_svc.record_external_prices(db, items)
             return {"success": True, **asdict(result)}
     except Exception as e:  # ValueError (batch/type) included: whole batch rejected, nothing written
+        return {"success": False, "error": str(e)}
+
+
+@mcp.tool()
+def archive_deals(
+    older_than_days: Optional[int] = None,
+    retailer_ids: Optional[List[int]] = None,
+    dry_run: bool = True,
+) -> dict:
+    """
+    Bulk-archive (retire) active deals, e.g. to clear old or untrusted deals
+    before a fresh scrape. Archived deals become inactive; their rows and all
+    price history are kept. Any deal that still qualifies is re-created as a
+    new deal by the next scrape (trigger_scrape) or external report, so expect
+    those to show up as "new deals" in get_deal_alerts afterwards.
+
+    Only call with dry_run=False when the runner has asked for this cleanup:
+    show them the dry-run counts first unless they already gave the exact
+    filters.
+
+    Args:
+        older_than_days: archive deals first detected more than this many days
+            ago (by detected_at, not by when they were last confirmed).
+        retailer_ids: archive deals at these retailers (from get_retailers).
+        dry_run: default True: count only, change nothing.
+        At least one of older_than_days / retailer_ids is required; both
+        combine with AND.
+
+    Returns {"success": True, "dry_run": bool, "matched": int,
+    "archived": int, "by_retailer": {name: count}} or
+    {"success": False, "error": str}.
+    """
+    try:
+        detected_before = (
+            datetime.now(timezone.utc) - timedelta(days=older_than_days)
+            if older_than_days else None
+        )
+        with _core.get_session() as db:
+            result = deals_svc.archive_deals(
+                db, detected_before=detected_before, retailer_ids=retailer_ids,
+                dry_run=dry_run,
+            )
+            return {"success": True, **asdict(result)}
+    except Exception as e:
         return {"success": False, "error": str(e)}
 
 

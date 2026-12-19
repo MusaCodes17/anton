@@ -14,6 +14,8 @@ DealStore's retirement/requalification logic — do not recompute it here.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Optional
 
 from sqlalchemy import desc, func
@@ -135,6 +137,59 @@ def deactivate_deal(db: Session, deal_id: int) -> Deal:
     db.commit()
     db.refresh(deal)
     return deal
+
+
+@dataclass
+class ArchiveResult:
+    """Outcome of archive_deals. `by_retailer` maps retailer name -> count."""
+    dry_run: bool
+    matched: int = 0
+    archived: int = 0
+    by_retailer: dict = field(default_factory=dict)
+
+
+def archive_deals(
+    db: Session,
+    *,
+    detected_before: Optional[datetime] = None,
+    retailer_ids: Optional[list[int]] = None,
+    dry_run: bool = True,
+) -> ArchiveResult:
+    """
+    Bulk-retire active deals (is_active=False; rows and price history are
+    kept), for a clean slate before a fresh scrape. A deal that still
+    qualifies comes back as a new deal on the next scrape or external report.
+
+    Filters combine with AND; at least one is required so a bare call can't
+    retire everything. `detected_before` is compared with detected_at (naive
+    UTC; an aware value is converted). Dry run (the default) counts only.
+
+    Commit ownership: this function commits when it archives (dry_run=False).
+
+    Raises:
+        ValueError: no filter given.
+    """
+    if detected_before is None and not retailer_ids:
+        raise ValueError("give detected_before and/or retailer_ids")
+    query = db.query(Deal).options(joinedload(Deal.retailer)).filter(Deal.is_active == True)  # noqa: E712
+    if detected_before is not None:
+        if detected_before.tzinfo is not None:
+            detected_before = detected_before.astimezone(timezone.utc).replace(tzinfo=None)
+        query = query.filter(Deal.detected_at < detected_before)
+    if retailer_ids:
+        query = query.filter(Deal.retailer_id.in_(retailer_ids))
+    deals = query.all()
+
+    result = ArchiveResult(dry_run=dry_run, matched=len(deals))
+    for d in deals:
+        result.by_retailer[d.retailer.name] = result.by_retailer.get(d.retailer.name, 0) + 1
+        if not dry_run:
+            d.is_active = False
+    if not dry_run and deals:
+        db.commit()
+        result.archived = len(deals)
+        logger.info("Archived %d deals (%s)", len(deals), result.by_retailer)
+    return result
 
 
 def get_deals_for_shoe(
