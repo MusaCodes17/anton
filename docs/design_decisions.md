@@ -514,6 +514,13 @@ Intervals and Track **count** (the runner's call). A stretch is continuous runni
 **Trade-offs:** Only the two full-catalog flows (background `/scrape/all`, synchronous `/scrape/retailer/{id}`) emit runs so far; the shoe-major `scrape_all_shoes` / single-shoe path (MCP `trigger_scrape` sans shoe_id) doesn't yet — deliberate, its grain is wrong for a per-retailer run.
 **Verdict:** ✅ Keep. **R4.1 (2026-07-10):** `trigger="scheduled"` is now live — `ScrapeOrchestrator.scrape_retailer` accepts the trigger arg and stamps each row; `GET /api/admin/schedule` queries the last 5 scheduled runs for quick health-at-a-glance. Watchdog trend reads remain future work (R4.5).
 
+### D9. External prices: a scheduled Claude task covers retailers Anton can't scrape (2026-12-18)
+**Chosen:** A scheduled Claude task (outside Anton) reads `get_external_scrape_targets` (active retailers marked unscrapable or with no working scraper, plus active watchlist shoes), visits those retailers' own sites, and pushes what it finds through `record_external_prices`. `services/external_prices.py` validates each item and writes only through `DealStore`, qualifying deals only through `orchestrator.deal_qualifies` (the INV-6 rule, extracted so both paths share it).
+**Why:** Some retailers (adidas.ca behind Akamai, The Running Room with no scraper) are invisible to Anton, and a bespoke scraper per site isn't worth it. A model reading pages covers the long tail at the cost of a run's usage.
+**Rules:** Accepted **only** for external retailers, so it never overwrites data from a working scraper. No confirmation gate: this is deals-domain, disposable data, treated like a scraper result (INV-8 covers runs only). Validation guards against model misreads: price 1–2000 CAD and not under 15% of MSRP (heuristic), `original_price ≥ price`, https URL on the retailer's own domain. Batches are capped at 200, and each item is skip-and-continue. Orphan retirement runs only for (shoe, retailer) pairs present in a batch, the same non-empty guard as B10. D3/D3a still bind the agent: robots.txt respected, polite pacing, no CAPTCHA solving or paid unblockers; a page behind a human check is skipped.
+**Trade-offs:** A model can misread a page, and the validation narrows but can't eliminate that. External prices aren't tagged by source (retailer identity implies it; no migration). A deal at a product the agent stops reporting stays active until a later batch reports that pair. No `scrape_runs` row is written for external runs.
+**Verdict:** ✅ Keep.
+
 ---
 
 ## E. Operations & Process
