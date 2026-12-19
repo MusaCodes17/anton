@@ -123,3 +123,30 @@ def test_endpoints_require_auth():
     assert _request("GET", "/api/external-prices/targets", token=None).status_code == 401
     assert _request("POST", "/api/external-prices/", token=None,
                     json={"items": []}).status_code == 401
+
+
+def test_post_rejects_stale_observation_per_item():
+    retailer_id, shoe_id = _seed()
+    item = {"shoe_id": shoe_id, "retailer_id": retailer_id, "price": 150.0, "url": URL,
+            "observed_at": "2026-01-01T00:00:00Z"}
+    out = _request("POST", "/api/external-prices/", json={"items": [item]}).json()
+    assert out["recorded"] == 0 and "h old" in out["errors"][0]["error"]
+
+
+# REST parity for the archive_deals MCP tool (routers/deals.py).
+
+def test_archive_deals_dry_run_by_retailer():
+    retailer_id, shoe_id = _seed()
+    item = {"shoe_id": shoe_id, "retailer_id": retailer_id, "price": 150.0, "url": URL}
+    _request("POST", "/api/external-prices/", json={"items": [item]})
+    r = _request("POST", "/api/deals/archive", json={"retailer_ids": [retailer_id]})
+    assert r.status_code == 200
+    assert (r.json()["dry_run"], r.json()["matched"], r.json()["archived"]) == (True, 1, 0)
+    r = _request("POST", "/api/deals/archive", json={"retailer_ids": [retailer_id], "dry_run": False})
+    assert r.json()["archived"] == 1
+
+
+def test_archive_deals_needs_a_filter_and_auth():
+    assert _request("POST", "/api/deals/archive", json={}).status_code == 400
+    assert _request("POST", "/api/deals/archive", json={"older_than_days": 0}).status_code == 422
+    assert _request("POST", "/api/deals/archive", token=None, json={"older_than_days": 10}).status_code == 401

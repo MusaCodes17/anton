@@ -33,7 +33,14 @@ class DealStore:
         sizes_available: Optional[list] = None,
         image_url: Optional[str] = None,
         colorway: Optional[str] = None,
+        scraped_at: Optional[datetime] = None,
     ) -> bool:
+        """
+        Append one price observation. `scraped_at` (naive UTC) is when the
+        price was actually read; None means now (the scraper case). The
+        external ingest passes the agent's observation time so a late report
+        isn't stamped as fresh (D9a).
+        """
         if not price:
             logger.warning(f"No price found for {product_url}")
             return False
@@ -51,6 +58,8 @@ class DealStore:
                 image_url=image_url,
                 colorway=colorway,
             )
+            if scraped_at is not None:
+                price_record.scraped_at = scraped_at
             self.db.add(price_record)
             self.db.commit()
             logger.info(f"Recorded price: ${price} for {shoe.brand} {shoe.model} at {retailer.name}")
@@ -71,9 +80,13 @@ class DealStore:
         sizes_available: Optional[list] = None,
         image_url: Optional[str] = None,
         colorway: Optional[str] = None,
+        seen_at: Optional[datetime] = None,
     ) -> bool:
         """
         Create or refresh a deal. Returns True only for net-new deals.
+
+        Every call stamps `last_seen_at` (seen_at, naive UTC, or now): the
+        deal was confirmed by this scrape/report even if nothing else changed.
 
         Savings are measured against the shoe's MSRP (msrp - price); the caller
         (orchestrator) guarantees msrp is set and the price clears the minimum
@@ -102,7 +115,10 @@ class DealStore:
                 Deal.product_url == product_url,
             ).first()
 
+            seen = seen_at or datetime.now(timezone.utc).replace(tzinfo=None)
+
             if existing_deal:
+                existing_deal.last_seen_at = seen
                 if image_url:
                     existing_deal.image_url = image_url
                 if colorway:
@@ -134,6 +150,7 @@ class DealStore:
                 image_url=image_url,
                 colorway=colorway,
                 is_active=True,
+                last_seen_at=seen,
             )
             self.db.add(deal)
             self.db.commit()
