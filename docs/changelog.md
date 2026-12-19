@@ -5,6 +5,13 @@
 
 ---
 
+## External prices: "external" means no working scraper — 2026-12-19
+
+- **[CHANGED]** `external_prices.is_external_target` now ignores a stale `scraper_config.unscrapable` flag when a working scraper exists. Production's Sport Experts row kept its R7.3 Imperva flag after the R15.1 scraper shipped (the scraping toggle doesn't clear it), so both Anton and the scheduled task were covering it. D9 updated.
+- **[VERIFIED]** Suite: 1442 passed + 1 skipped (was 1441 + 1). New: `test_stale_unscrapable_flag_ignored_when_working_scraper_exists`. Live: a Pegasus 42 scrape recorded C$179.99 at Sport Experts, so the R15.1 scraper works in production.
+
+---
+
 ## External prices — scheduled Claude task covers retailers Anton can't scrape — 2026-12-18
 
 Branch `feat/external-prices`. Design: `docs/design_decisions.md` D9.
