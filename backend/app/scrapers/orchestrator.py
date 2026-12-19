@@ -28,6 +28,34 @@ _SCRAPE_ERROR_MAX = 2000
 MIN_DEAL_DISCOUNT_PCT = float(os.getenv("MIN_DEAL_DISCOUNT_PCT", "5.0"))
 
 
+def deal_qualifies(msrp: Optional[float], price: Optional[float], *, is_stocked: bool) -> bool:
+    """
+    Single source of the deal-qualification rule (INV-6).
+
+    A deal requires ALL of:
+      - msrp is set (nothing to measure against otherwise);
+      - a truthy price (None or 0 never qualifies);
+      - price at least MIN_DEAL_DISCOUNT_PCT percent below msrp — a floor,
+        inclusive at exactly the threshold, not a strict "below MSRP" test;
+      - at least one size in stock (is_stocked).
+
+    Both the scraper path (scrape_retailer_for_shoe) and any external-price
+    ingest path call this, so the rule lives in one place. MIN_DEAL_DISCOUNT_PCT
+    is read from the module global at call time (not captured as a default),
+    so tests that monkeypatch it still take effect.
+
+    msrp == 0 returns False rather than dividing by zero.
+    """
+    if msrp == 0:
+        return False
+    return bool(
+        msrp is not None
+        and price
+        and (msrp - price) / msrp * 100 >= MIN_DEAL_DISCOUNT_PCT
+        and is_stocked
+    )
+
+
 class ScrapeOrchestrator:
     def __init__(
         self,
@@ -139,13 +167,7 @@ class ScrapeOrchestrator:
                         # so the UI reflects reality, and requalify automatically
                         # when stock returns (D8 fix).
                         is_stocked = details['in_stock'] and size_available
-                        below_msrp = (
-                            shoe.msrp is not None
-                            and details['price']
-                            and (shoe.msrp - details['price']) / shoe.msrp * 100
-                                >= MIN_DEAL_DISCOUNT_PCT
-                        )
-                        if below_msrp and is_stocked:
+                        if deal_qualifies(shoe.msrp, details['price'], is_stocked=is_stocked):
                             deal_created = self.store.upsert_deal(
                                 shoe=shoe,
                                 retailer=retailer,
