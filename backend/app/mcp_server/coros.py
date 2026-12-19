@@ -368,7 +368,7 @@ Sync the runner's queued COROS runs to their shoes. Be direct: a competitive
 runner wants clear information, not chattiness.
 
 1. Call fetch_unsynced_coros_runs (lean default). Do NOT query the COROS
-   connector, and do NOT call getActivityDetail. If `runs` is empty, say so and stop.
+   connector, and do NOT call queryActivitySummary. If `runs` is empty, say so and stop.
    Relay `warning` if present.
 2. Show one line per run: `#pending_id · date · km · pace · → suggested shoe
    (reason)`. Start from `suggestion_reason`; differ only with a stated reason.

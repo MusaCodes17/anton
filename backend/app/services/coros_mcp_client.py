@@ -82,7 +82,7 @@ class CorosRun:
     calories: Optional[float]
     start_timestamp: int
     end_timestamp: int
-    # --- detail (getActivityDetail) ---
+    # --- detail (queryActivitySummary) ---
     elapsed_time_s: Optional[int] = None
     elevation_gain_m: Optional[float] = None
     avg_cadence: Optional[float] = None
@@ -218,8 +218,15 @@ def parse_sport_records(text: str) -> list[CorosRun]:
 
 
 def parse_activity_detail(text: str) -> CorosRunDetail:
+    """Parse a queryActivitySummary result (per-run metrics).
+
+    COROS renamed its tools in Dec 2026: the metrics report this parses moved
+    from `getActivityDetail` to `queryActivitySummary` with the same text
+    (verified live 2026-12-18). The new `queryActivityDetail` is a different
+    report (devices, gear, weather, recovery HR) and does NOT carry these lines.
+    """
     body = _unwrap_text(text)
-    ctx = "getActivityDetail"
+    ctx = "queryActivitySummary"
     # COROS answers some bad requests with a 200 + an 'anomalies' advisory instead
     # of an error; the absence of the report's required lines catches that too.
     wt = _req(r"Workout Time:\s*([\d:]+)", body, "Workout Time", ctx)
@@ -265,7 +272,9 @@ def parse_fit_url(text: str, label_id: str) -> str:
     return m.group(1)
 
 
-# queryFitnessAssessmentOverview (R8.4.1): one "Label: value" line per metric.
+# queryEvoLab section=overview (R8.4.1): one "Label: value" line per metric.
+# Was queryFitnessAssessmentOverview until COROS's Dec 2026 tool rename; the
+# report text is unchanged (verified live 2026-12-18).
 # COROS returns only today's values (no history, no date argument), as whole
 # numbers. The prediction keys match the July snapshot and PredictionsCard.
 _FITNESS_HEADER = re.compile(r"^\s*Fitness Assessment Overview\b")
@@ -294,11 +303,11 @@ def _fitness_line(body: str, label: str) -> Optional[str]:
 
 
 def parse_fitness_overview(text: str) -> CorosFitness:
-    """Parse a queryFitnessAssessmentOverview result. A missing line is None
+    """Parse a queryEvoLab (section=overview) result. A missing line is None
     (COROS omits what it can't assess); a present line whose value doesn't
     parse raises CorosContractError — a rewording must be loud, never a null."""
     body = _unwrap_text(text)
-    ctx = "queryFitnessAssessmentOverview"
+    ctx = "queryEvoLab overview"
     if not _FITNESS_HEADER.match(body):
         raise CorosContractError(f"{ctx}: unrecognized response header: {body[:120]!r}")
 
@@ -392,8 +401,12 @@ class CorosMcpClient:
             logger.warning("COROS list returned %d records (= limit); older runs may be cut off", len(runs))
         return runs
 
+    # COROS tool for the per-run metrics report (was getActivityDetail before the
+    # Dec 2026 rename — see parse_activity_detail).
+    DETAIL_TOOL = "queryActivitySummary"
+
     def get_run_detail(self, label_id: str, sport_type: int = 100) -> CorosRunDetail:
-        text = self._call_tool("getActivityDetail", {"labelId": str(label_id), "sportType": sport_type})
+        text = self._call_tool(self.DETAIL_TOOL, {"labelId": str(label_id), "sportType": sport_type})
         return parse_activity_detail(text)
 
     def fit_url(self, label_id: str, sport_type: int = 100) -> str:
@@ -407,7 +420,8 @@ class CorosMcpClient:
 
     def fitness_overview(self) -> CorosFitness:
         """The runner's current fitness assessment (R8.4.1). Read-only, no arguments."""
-        return parse_fitness_overview(self._call_tool("queryFitnessAssessmentOverview", {}))
+        # section=overview with no dates = today's values (dates would return history).
+        return parse_fitness_overview(self._call_tool("queryEvoLab", {"section": "overview"}))
 
     def fetch_run(self, run: CorosRun) -> CorosRun:
         """Return `run` with its detail attached."""

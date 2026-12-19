@@ -342,7 +342,7 @@ def test_prompt_uses_the_queue_not_the_connector_for_logging():
     assert "fetch_unsynced_coros_runs" in text
     assert "confirm_pending_coros_runs" in text
     assert "querySportRecords" not in text and "Step 1b" not in text
-    assert "do not call getactivitydetail" in text.lower()
+    assert "do not call queryactivitysummary" in text.lower()  # was getActivityDetail (COROS Dec 2026 rename)
     assert "Call get_owned_shoes" not in text
     assert "confirm_coros_run" not in text
 
