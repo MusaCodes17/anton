@@ -220,6 +220,34 @@ def apply_coros_poll() -> None:
     logger.info("COROS polling active: every %d min", minutes)
 
 
+_EXTERNAL_EXPIRY_JOB_ID = "external_deal_expiry"
+# Daily, after the 03:00 nightly scrape. Cheap (one pass over active deals).
+_EXTERNAL_EXPIRY_CRON = "30 4 * * *"
+
+
+async def _run_external_expiry() -> None:
+    """Scheduler entry for D9a expiry: blocking SQLite work, so it runs in a
+    worker thread with its own session, never on the event loop."""
+    from app.services import external_prices
+    await asyncio.to_thread(external_prices.run_scheduled_expiry)
+
+
+def apply_external_expiry() -> None:
+    """Register the daily expiry of unconfirmed external deals (D9a) on the
+    shared scheduler (INV-9). It also runs after every external batch; this job
+    covers the case where the scheduled task stops reporting altogether."""
+    if _scheduler is None:
+        return
+    _scheduler.add_job(
+        _run_external_expiry,
+        CronTrigger.from_crontab(_EXTERNAL_EXPIRY_CRON, timezone=_TZ),
+        id=_EXTERNAL_EXPIRY_JOB_ID,
+        coalesce=True,
+        max_instances=1,
+        replace_existing=True,
+    )
+
+
 def get_coros_poll_next_run() -> Optional[str]:
     """ISO time of the next scheduled COROS poll, or None (disabled / not running)."""
     if _scheduler is None:
@@ -242,6 +270,7 @@ def start(db: Session) -> None:
     _scheduler = AsyncIOScheduler(timezone=_TZ)
     apply_config(db)
     apply_coros_poll()
+    apply_external_expiry()
     _scheduler.start()
 
     cfg = get_config(db)

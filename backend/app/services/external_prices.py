@@ -10,15 +10,19 @@ pages: it guards against misreads, wrong sites, and unit slips.
 
 Persistence goes only through DealStore; qualification only through
 orchestrator.deal_qualifies (INV-6).
+
+Freshness (D9a): each item may carry `observed_at`, which becomes the price's
+scraped_at and the deal's last_seen_at; stale observations are rejected, and
+external deals no report confirms for EXTERNAL_DEAL_TTL are expired.
 """
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
 from sqlalchemy.orm import Session
 
-from app.models.models import Retailer, Shoe
+from app.models.models import Deal, Retailer, Shoe
 from app.scrapers.deal_store import DealStore
 from app.scrapers.orchestrator import deal_qualifies
 # Shared on purpose: onboarding and external ingest must agree on what "external" means.
@@ -32,6 +36,17 @@ PRICE_BOUNDS_CAD = (1.0, 2000.0)
 # a sale-badge number, wrong product) than a real price; the deepest real
 # discount on record is ~23%.
 MIN_PRICE_FRACTION_OF_MSRP = 0.15
+# D9a — freshness. The agent's page reader can serve a cached copy days or
+# weeks old; an observation older than this is rejected instead of being
+# stamped as a fresh price. 48 h covers a daily task plus a missed run.
+MAX_OBSERVATION_AGE = timedelta(hours=48)
+# Clock-skew allowance for an observed_at slightly in the future.
+MAX_OBSERVATION_SKEW = timedelta(minutes=10)
+# An active deal at an external retailer that no report has confirmed for this
+# long is retired: no Anton scraper re-checks those pages, so without this a
+# skipped retailer or a colourway that drops out of search keeps a stale deal
+# alive forever. 3 days = a daily task can miss two runs.
+EXTERNAL_DEAL_TTL = timedelta(days=3)
 
 
 def is_external_target(retailer: Retailer) -> bool:
@@ -79,6 +94,7 @@ class ExternalIngestResult:
     recorded: int = 0
     deals_created: int = 0
     deals_retired: int = 0
+    deals_expired: int = 0  # external deals retired for going unconfirmed (EXTERNAL_DEAL_TTL)
     errors: list = field(default_factory=list)  # each {"index": int, "error": str}
 
 
@@ -95,7 +111,38 @@ def _host(url_or_host: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
-def _validate(db: Session, item) -> tuple:
+def _utc_naive(dt: datetime) -> datetime:
+    """Aware -> naive UTC (SQLite stores naive UTC); naive is taken as UTC."""
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def _parse_observed_at(value, now: datetime) -> datetime:
+    """Validate an item's observed_at (ISO 8601) against `now` (naive UTC).
+    Missing means "read just now". Raises ValueError if unparseable, in the
+    future beyond skew, or older than MAX_OBSERVATION_AGE."""
+    if value is None:
+        return now
+    if not isinstance(value, str):
+        raise ValueError("observed_at must be an ISO 8601 string or null")
+    try:
+        observed = _utc_naive(datetime.fromisoformat(value.replace("Z", "+00:00")))
+    except ValueError:
+        raise ValueError(f"observed_at {value!r} is not an ISO 8601 timestamp")
+    if observed > now + MAX_OBSERVATION_SKEW:
+        raise ValueError(f"observed_at {value} is in the future")
+    age = now - observed
+    if age > MAX_OBSERVATION_AGE:
+        hours = int(age.total_seconds() // 3600)
+        raise ValueError(
+            f"observed_at {value} is {hours} h old (limit "
+            f"{int(MAX_OBSERVATION_AGE.total_seconds() // 3600)} h); re-read the page live"
+        )
+    return observed
+
+
+def _validate(db: Session, item, now: datetime) -> tuple:
     """Return (shoe, retailer, fields dict) or raise ValueError(msg)."""
     if not isinstance(item, dict):
         raise ValueError("item must be an object")
@@ -145,6 +192,7 @@ def _validate(db: Session, item) -> tuple:
         )
     if original_price is not None and original_price < price:
         raise ValueError("original_price must be >= price")
+    observed_at = _parse_observed_at(item.get("observed_at"), now)
 
     parsed = urlparse(url)
     if parsed.scheme != "https":
@@ -156,6 +204,7 @@ def _validate(db: Session, item) -> tuple:
     return shoe, retailer, {
         "url": url, "price": price, "original_price": original_price, "in_stock": in_stock,
         "sizes": sizes, "colorway": item.get("colorway"), "image_url": item.get("image_url"),
+        "observed_at": observed_at,
     }
 
 
@@ -178,11 +227,12 @@ def record_external_prices(db: Session, items: list[dict]) -> ExternalIngestResu
 
     store = DealStore(db)
     result = ExternalIngestResult()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     pairs: dict = {}  # (shoe_id, retailer_id) -> (shoe, retailer, set of recorded urls)
 
     for i, item in enumerate(items):
         try:
-            shoe, retailer, f = _validate(db, item)
+            shoe, retailer, f = _validate(db, item, now)
         except ValueError as e:
             result.errors.append({"index": i, "error": str(e)})
             continue
@@ -195,6 +245,7 @@ def record_external_prices(db: Session, items: list[dict]) -> ExternalIngestResu
                 original_price=f["original_price"], in_stock=in_stock,
                 size_available=size_available, sizes_available=sizes_available,
                 image_url=f["image_url"], colorway=f["colorway"],
+                scraped_at=f["observed_at"],
             )
             if not recorded:
                 result.errors.append({"index": i, "error": "price could not be recorded"})
@@ -206,6 +257,7 @@ def record_external_prices(db: Session, items: list[dict]) -> ExternalIngestResu
                     shoe=shoe, retailer=retailer, price=price, product_url=url,
                     in_stock=True, sizes_available=sizes_available,
                     image_url=f["image_url"], colorway=f["colorway"],
+                    seen_at=f["observed_at"],
                 ):
                     result.deals_created += 1
             elif store.deactivate_deal(shoe, retailer, url):
@@ -222,13 +274,60 @@ def record_external_prices(db: Session, items: list[dict]) -> ExternalIngestResu
     for shoe, retailer, urls in pairs.values():
         result.deals_retired += store.deactivate_orphaned_deals(shoe, retailer, urls)
         touched[retailer.id] = retailer
-    now = datetime.now(timezone.utc)
     for retailer in touched.values():
-        retailer.last_scraped_at = now
+        retailer.last_scraped_at = datetime.now(timezone.utc)
     db.commit()
+    result.deals_expired = expire_unconfirmed_external_deals(db, now=now)
 
     logger.info(
-        "External prices: %d recorded, %d deals created, %d retired, %d errors (of %d items)",
-        result.recorded, result.deals_created, result.deals_retired, len(result.errors), len(items),
+        "External prices: %d recorded, %d deals created, %d retired, %d expired, %d errors (of %d items)",
+        result.recorded, result.deals_created, result.deals_retired, result.deals_expired,
+        len(result.errors), len(items),
     )
     return result
+
+
+def expire_unconfirmed_external_deals(db: Session, *, now: datetime | None = None) -> int:
+    """
+    Retire active deals at external retailers that no report has confirmed
+    within EXTERNAL_DEAL_TTL (last_seen_at, falling back to detected_at).
+    Scraped retailers are untouched: their own scrape retires orphans.
+
+    Runs at the end of every record_external_prices batch and nightly on the
+    shared scheduler, so expiry still happens if the external task stops.
+    Commit ownership: this function commits when it retires anything.
+    Returns the number of deals retired.
+    """
+    now = now or datetime.now(timezone.utc).replace(tzinfo=None)
+    cutoff = now - EXTERNAL_DEAL_TTL
+    retired = 0
+    # Personal scale: one pass over active deals (a few hundred rows).
+    for deal in db.query(Deal).filter(Deal.is_active == True).all():  # noqa: E712
+        if not is_external_target(deal.retailer):
+            continue
+        seen = deal.last_seen_at or deal.detected_at
+        if seen is not None and _utc_naive(seen) < cutoff:
+            deal.is_active = False
+            retired += 1
+            logger.info(
+                "Expired external deal %s (%s %s at %s): unconfirmed since %s",
+                deal.id, deal.shoe.brand, deal.shoe.model, deal.retailer.name, seen,
+            )
+    if retired:
+        db.commit()
+    return retired
+
+
+def run_scheduled_expiry() -> int:
+    """Scheduler entry (called via asyncio.to_thread): owns a fresh session.
+    Errors are logged, never raised into the scheduler."""
+    from app.database import SessionLocal
+    db = SessionLocal()
+    try:
+        return expire_unconfirmed_external_deals(db)
+    except Exception:
+        logger.exception("Scheduled external-deal expiry failed")
+        db.rollback()
+        return 0
+    finally:
+        db.close()
