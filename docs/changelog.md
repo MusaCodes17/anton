@@ -5,6 +5,19 @@
 
 ---
 
+## External prices — scheduled Claude task covers retailers Anton can't scrape — 2026-12-18
+
+Branch `feat/external-prices`. Design: `docs/design_decisions.md` D9.
+
+- **[CHANGED]** `orchestrator.deal_qualifies(msrp, price, *, is_stocked)`: the INV-6 rule (≥ `MIN_DEAL_DISCOUNT_PCT` under MSRP, inclusive, and in stock) extracted from `scrape_retailer_for_shoe` so the scraper and external paths share one rule. One behavior change: msrp 0 now means "not a deal" instead of a ZeroDivisionError logged as a scrape error.
+- **[ADDED]** `services/external_prices.py`: `external_targets(db)` returns active retailers marked unscrapable or with no working scraper (with base_url and reason) plus active watchlist shoes. `record_external_prices(db, items)` takes batches of ≤200 and validates each item: shoe active; retailer must be external, so a working scraper's data is never overwritten; price 1–2000 CAD and ≥15% of MSRP (misread heuristic); `original_price ≥ price`; https URL on the retailer's own domain. Each item is skip-and-continue. Writes go only through `DealStore` (record_price, then upsert/deactivate via `deal_qualifies`). Orphan retirement runs only for (shoe, retailer) pairs in the batch (B10 guard), and the batch sets `last_scraped_at`.
+- **[ADDED]** MCP tools `get_external_scrape_targets` and `record_external_prices` (`mcp_server/deals.py`, re-exported). REST parity: `GET /api/external-prices/targets` and `POST /api/external-prices` (400 on oversize batch), behind default-deny auth.
+- **[VERIFIED]** Suite: 1441 passed + 1 skipped (was 1413 + 1). New: `test_external_prices.py` (13), `test_mcp_external_prices.py` (5), `test_external_prices_api.py` (4), and 6 `deal_qualifies` boundary tests in `test_orchestrator.py`. Not verified live: a real batch from the scheduled task against production.
+- **Runner steps:** deploy. Add adidas.ca (and any other retailer) in the Retailers page: a retailer with no scraper is picked up automatically, or mark it unscrapable with a reason. The scheduled task does the rest.
+- Not done: `docs/project_state.md` refresh.
+
+---
+
 ## COROS tool rename fix (poller detail + fitness) — 2026-12-18
 
 Branch `fix/coros-activity-summary-rename`. COROS renamed tools on its MCP server; the poller's anchored contract caught it loudly as designed (C11).

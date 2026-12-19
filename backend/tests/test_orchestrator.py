@@ -278,3 +278,35 @@ def test_price_requalifies_after_rising_above_msrp(db):
     assert active[0].current_price == 150.0
     assert active[0].savings_amount == 50.0   # 200 - 150, measured vs MSRP
     assert db.query(Deal).count() == 2         # one retired, one fresh
+
+
+# --- deal_qualifies: the single INV-6 rule, unit-tested directly -------------
+
+from app.scrapers.orchestrator import deal_qualifies  # noqa: E402
+
+
+def test_deal_qualifies_exactly_at_threshold_is_in():
+    # 10 / 200 = exactly 5.0% off MSRP — the floor is inclusive.
+    assert deal_qualifies(200.0, 190.0, is_stocked=True) is True
+
+
+def test_deal_qualifies_just_under_threshold_is_out():
+    # 9.98 / 200 = 4.99% off MSRP — below the 5.0% floor.
+    assert deal_qualifies(200.0, 190.02, is_stocked=True) is False
+
+
+def test_deal_qualifies_msrp_none_is_out():
+    assert deal_qualifies(None, 150.0, is_stocked=True) is False
+
+
+def test_deal_qualifies_price_none_or_zero_is_out():
+    assert deal_qualifies(200.0, None, is_stocked=True) is False
+    assert deal_qualifies(200.0, 0, is_stocked=True) is False
+
+
+def test_deal_qualifies_msrp_zero_is_out_without_division():
+    assert deal_qualifies(0, 150.0, is_stocked=True) is False
+
+
+def test_deal_qualifies_out_of_stock_is_out_even_when_discounted():
+    assert deal_qualifies(200.0, 150.0, is_stocked=False) is False

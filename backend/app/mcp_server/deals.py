@@ -10,6 +10,7 @@ from app.scrapers.orchestrator import ScrapeOrchestrator
 from app.scrapers.lock import ScrapeInProgressError, scrape_guard
 from app.services import settings as settings_svc, scrape_history as scrape_history_svc, deals as deals_svc, watchlist as watchlist_svc, deal_alerts as deal_alerts_svc, coupon_hunter as coupon_hunter_svc, purchase_draft as purchase_draft_svc
 from app.models.schemas import PurchaseDraftResponse
+from app.services import external_prices as external_prices_svc
 from app.mcp_server import _core
 from app.mcp_server._core import mcp
 from app.mcp_server._shared import (
@@ -276,6 +277,79 @@ def add_shoe(brand: str, model: str, msrp: Optional[float] = None, target_price:
             db.refresh(shoe)
             return {"success": True, "id": shoe.id, "brand": shoe.brand, "model": shoe.model}
     except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@mcp.tool()
+def get_external_scrape_targets() -> dict:
+    """
+    Read-only. Returns what an external agent (a scheduled Claude task) should
+    go and look up on the web, because Anton has no working scraper for it.
+
+    Returns {"retailers": [...], "shoes": [...]}:
+      - retailers: active retailers Anton can't scrape itself (marked
+        unscrapable, or with no working scraper). Each has retailer_id, name,
+        base_url and reason (why Anton can't scrape it).
+      - shoes: every active watchlist shoe, by brand then model. Each has
+        shoe_id, brand, model, msrp and target_price.
+
+    Intended flow: for each retailer, visit its own site, find each shoe, then
+    report what you found with record_external_prices. Only those retailers
+    are accepted by record_external_prices. Nothing is written by this tool.
+    """
+    try:
+        with _core.get_session() as db:
+            return external_prices_svc.external_targets(db)
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@mcp.tool()
+def record_external_prices(items: List[dict]) -> dict:
+    """
+    Report prices an external agent found on retailer sites for shoes in
+    Anton's watchlist. Writes price history and creates or retires deals, using
+    the same rule as Anton's own scrapers (a deal exists when the price is at
+    least 5% under MSRP and in stock). No human confirmation is needed: this is
+    the deals domain, not the training domain.
+
+    Call get_external_scrape_targets first to get valid shoe_id and retailer_id
+    values. Only retailers it returns are accepted.
+
+    Args:
+        items: A batch of up to 200 objects, each with:
+            shoe_id (int, required): from get_external_scrape_targets.
+            retailer_id (int, required): from get_external_scrape_targets.
+            price (number, required): CAD, as shown on the retailer's product
+                page for the men's/unisex model. No shipping, no member-only
+                prices.
+            url (string, required): the https product page on that retailer's
+                own domain.
+            original_price (number, optional): the struck-through/compare-at
+                price, if shown. Must be >= price.
+            in_stock (bool, optional, default true).
+            sizes (list of strings, optional): sizes currently available.
+            colorway (string, optional).
+            image_url (string, optional).
+
+    Replacement rule: report EVERY matching product URL you find at a retailer
+    for a shoe. For each (shoe, retailer) pair in the batch, active deals at
+    URLs NOT in the batch are retired. If a shoe isn't carried at a retailer,
+    simply omit that pair: omitted pairs are left untouched. Do not send a pair
+    with an empty result expecting it to clear deals; omit it instead.
+
+    Returns on success:
+      {"success": True, "recorded": int, "deals_created": int,
+       "deals_retired": int, "errors": [{"index": int, "error": str}]}
+    A bad item is skipped and listed in errors by its index; the other items
+    are still processed. An oversized batch (over 200) or a non-list is
+    rejected whole: {"success": False, "error": ...} and nothing is written.
+    """
+    try:
+        with _core.get_session() as db:
+            result = external_prices_svc.record_external_prices(db, items)
+            return {"success": True, **asdict(result)}
+    except Exception as e:  # ValueError (batch/type) included: whole batch rejected, nothing written
         return {"success": False, "error": str(e)}
 
 
