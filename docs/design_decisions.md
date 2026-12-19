@@ -519,7 +519,7 @@ Intervals and Track **count** (the runner's call). A stretch is continuous runni
 **Why:** Some retailers (adidas.ca behind Akamai, The Running Room with no scraper) are invisible to Anton, and a bespoke scraper per site isn't worth it. A model reading pages covers the long tail at the cost of a run's usage.
 **Rules:** Accepted **only** for external retailers, so it never overwrites data from a working scraper. No confirmation gate: this is deals-domain, disposable data, treated like a scraper result (INV-8 covers runs only). Validation guards against model misreads: price 1–2000 CAD and not under 15% of MSRP (heuristic), `original_price ≥ price`, https URL on the retailer's own domain. Batches are capped at 200, and each item is skip-and-continue. Orphan retirement runs only for (shoe, retailer) pairs present in a batch, the same non-empty guard as B10. D3/D3a still bind the agent: robots.txt respected, polite pacing, no CAPTCHA solving or paid unblockers; a page behind a human check is skipped.
 **Trade-offs:** A model can misread a page, and the validation narrows but can't eliminate that. External prices aren't tagged by source (retailer identity implies it; no migration). A deal at a product the agent stops reporting stays active until a later batch reports that pair. No `scrape_runs` row is written for external runs.
-**Verdict:** ✅ Keep.
+**Verdict:** ✅ Keep. **2026-12-19:** "external" now means *no working scraper*, nothing else: a stale `unscrapable` flag on a retailer that has a scraper is ignored (Sport Experts kept its R7.3 flag after R15.1 shipped its scraper, because re-enabling scraping doesn't clear the flag, so both paths were covering it).
 
 ---
 
