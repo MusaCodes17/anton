@@ -50,10 +50,15 @@ EXTERNAL_DEAL_TTL = timedelta(days=3)
 
 
 def is_external_target(retailer: Retailer) -> bool:
-    """True for an active retailer Anton can't scrape itself."""
-    return bool(retailer.is_active) and (
-        _is_unscrapable(retailer) or not _has_working_scraper(retailer)
-    )
+    """
+    True for an active retailer Anton has no working scraper for.
+
+    A stale `unscrapable` flag on a retailer that does have a working scraper is
+    ignored: the working scraper wins, so the retailer drops off the external
+    list as soon as a scraper exists (e.g. Sport Experts, whose flag survived
+    its scraper shipping).
+    """
+    return bool(retailer.is_active) and not _has_working_scraper(retailer)
 
 
 def external_targets(db: Session) -> dict:

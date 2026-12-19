@@ -13,8 +13,17 @@ Branch `fix/external-price-freshness`. Design: `docs/design_decisions.md` D9a. B
 - **[ADDED]** `deals.last_seen_at` (nullable; migration `c0d1e2f3a4b5`, additive, reversible). `DealStore.upsert_deal(seen_at=)` stamps it on every create/refresh, scrapers included; `record_price(scraped_at=)` lets the external path pass the observation time.
 - **[ADDED]** `external_prices.expire_unconfirmed_external_deals`: retires active deals at external retailers unconfirmed for 3 days (fallback `detected_at`). Runs after each batch and daily at 04:30 Toronto (`schedule.apply_external_expiry`, shared scheduler).
 - **[ADDED]** `deals.archive_deals(detected_before=, retailer_ids=, dry_run=True)` with REST `POST /api/deals/archive` and MCP `archive_deals` (re-exported). Retires (is_active=False) only; rows and price history kept.
-- **[VERIFIED]** Suite: 1463 passed + 1 skipped (was 1441 + 1). New: 13 tests in `test_external_prices.py` (observed_at storage/UTC conversion/limits, expiry scoping, last_seen refresh), `test_archive_deals.py` (8), 3 REST tests in `test_external_prices_api.py`. Migration upgrade → downgrade → upgrade on a fresh SQLite. `alembic check` reports 4 pre-existing OAuth/session index drifts, unrelated (not fixed here).
+- **[VERIFIED]** Suite: 1464 passed + 1 skipped (was 1442 + 1 after #113). New: 13 tests in `test_external_prices.py` (observed_at storage/UTC conversion/limits, expiry scoping, last_seen refresh), `test_archive_deals.py` (8), 3 REST tests in `test_external_prices_api.py`. Migration upgrade → downgrade → upgrade on a fresh SQLite. `alembic check` reports 4 pre-existing OAuth/session index drifts, unrelated (not fixed here).
 - **Not done:** `docs/project_state.md` refresh; noted, not fixed: "Le Coureur Nordique" and "Le coureur nordique" are two retailer rows for one store, so its deals show twice.
+
+---
+
+## External prices: "external" means no working scraper — 2026-12-19
+
+- **[CHANGED]** `external_prices.is_external_target` now ignores a stale `scraper_config.unscrapable` flag when a working scraper exists. Production's Sport Experts row kept its R7.3 Imperva flag after the R15.1 scraper shipped (the scraping toggle doesn't clear it), so both Anton and the scheduled task were covering it. D9 updated.
+- **[VERIFIED]** Suite: 1442 passed + 1 skipped (was 1441 + 1). New: `test_stale_unscrapable_flag_ignored_when_working_scraper_exists`. Live: a Pegasus 42 scrape recorded C$179.99 at Sport Experts, so the R15.1 scraper works in production.
+
+---
 
 ## External prices — scheduled Claude task covers retailers Anton can't scrape — 2026-12-18
 

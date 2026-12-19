@@ -59,6 +59,21 @@ def test_external_targets_lists_and_filters(db):
         ("Adidas", "Evo SL"), ("Nike", "Vaporfly")]
 
 
+def test_stale_unscrapable_flag_ignored_when_working_scraper_exists(db):
+    # Sport Experts has a bespoke scraper; a leftover unscrapable flag must not
+    # make it external (both Anton and the Claude task would scrape it otherwise).
+    r = Retailer(name="Sport Experts", base_url="https://www.sportsexperts.ca",
+                 platform="custom", is_active=True,
+                 scraper_config={"unscrapable": True, "unscrapable_reason": "Imperva"})
+    db.add(r)
+    s = _shoe(db)
+    db.commit()
+    assert all(x["name"] != "Sport Experts" for x in ep.external_targets(db)["retailers"])
+    res = ep.record_external_prices(db, [_item(s, r, url="https://www.sportsexperts.ca/x")])
+    assert res.recorded == 0
+    assert "has a working scraper" in res.errors[0]["error"]
+
+
 def test_valid_price_records_and_creates_one_deal(db):
     r, s = _setup(db)
     res = ep.record_external_prices(db, [_item(s, r)])
