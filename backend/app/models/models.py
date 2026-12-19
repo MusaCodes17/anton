@@ -145,6 +145,10 @@ class Deal(Base):
     colorway = Column(String(200), nullable=True)  # e.g. "Black / White - Grey"
     is_active = Column(Boolean, default=True, index=True)  # Whether deal is still valid
     detected_at = Column(DateTime(timezone=True), server_default=func.now())
+    # When a scrape or external report last confirmed this deal (naive UTC).
+    # NULL for deals not re-confirmed since the column was added; readers fall
+    # back to detected_at. Drives expiry of external deals (D9a).
+    last_seen_at = Column(DateTime(timezone=True), nullable=True)
 
     # Relationships
     shoe = relationship("Shoe", back_populates="deals")
